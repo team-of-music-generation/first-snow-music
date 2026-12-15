@@ -1,0 +1,14 @@
+<view class="screen">
+  <view class="title">我的作品</view>
+  <view class="hint">单人演示环境 · 最长保留 24 小时</view>
+  <button bindtap="refresh">刷新列表</button>
+  <view class="panel" wx:if="{{message}}">{{message}}</view>
+  <view class="panel" wx:for="{{items}}" wx:key="id">
+    <view class="heading">{{item.title}} · {{item.status}}</view>
+    <view class="hint">{{item.created}}</view>
+    <view class="row">
+      <button wx:if="{{item.ready}}" data-id="{{item.id}}" bindtap="listen">试听 / 停止</button>
+      <button data-id="{{item.id}}" bindtap="remove">删除</button>
+    </view>
+  </view>
+</view>

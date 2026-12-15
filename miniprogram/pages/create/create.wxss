@@ -1,0 +1,13 @@
+button.record {
+  width: 242rpx;
+  height: 242rpx;
+  line-height: 242rpx;
+  margin: 44rpx auto 52rpx;
+  border-radius: 50%;
+  font-size: 32rpx;
+  background: #225bc0;
+  color: white;
+  box-shadow: 0 0 0 16rpx #e6efff, 0 0 0 32rpx #f5f8ff;
+}
+button.record.active { background: #b23a32; }
+button.record[disabled] { background: #708aaf; }

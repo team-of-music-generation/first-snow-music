@@ -1,0 +1,11 @@
+{
+  "description": "初雪音乐 · 哼唱创作",
+  "miniprogramRoot": "miniprogram/",
+  "projectname": "first-snow-music",
+  "compileType": "miniprogram",
+  "appid": "touristappid",
+  "setting": {
+    "es6": true,
+    "urlCheck": true
+  }
+}

@@ -1,0 +1,58 @@
+"""开发要求：在此统一 HTTP 字段，变更时同步 docs/api.md 和小程序 services/api.js。
+
+JSON 中 UUID 为连字符字符串，时间为整数 Unix 秒，空值为 null。
+请求校验失败按 FastAPI 约定返回 422 和 detail 数组。
+"""
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, model_validator
+
+Style = Literal["demo", "baseline"]
+
+
+class HealthResponse(BaseModel):
+    """GET /health 返回 {"mode":"demo"}，mode 表示默认模式。"""
+
+    mode: Literal["demo"] = "demo"
+
+
+class UploadResponse(BaseModel):
+    """上传成功返回 {"audio_id":"<UUID>"}，用于创建生成任务。"""
+
+    audio_id: UUID
+
+
+class GenerationRequest(BaseModel):
+    """创建任务的请求体。style 省略时沿用原小程序的固定演示模式。"""
+
+    audio_id: UUID
+    style: Style = "demo"
+
+
+class Task(BaseModel):
+    """创建、查询、详情共用此结构，列表返回 Task 数组。
+
+    排队和运行中两个可空字段均为空。成功只填下载地址，失败只填错误提示。
+    """
+
+    id: UUID
+    status: Literal["queued", "running", "succeeded", "failed"] = "queued"
+    style: Style
+    created_at: int
+    expires_at: int
+    result_url: str | None = None
+    error: str | None = None
+
+    @model_validator(mode="after")
+    def check_result(self) -> "Task":
+        """返回通过状态检查的自身。字段和状态冲突时抛出 ValueError。"""
+        if self.status == "succeeded":
+            if self.result_url != f"/api/music/{self.id}/download" or self.error is not None:
+                raise ValueError("成功任务须有对应的下载地址且无错误")
+        elif self.status == "failed":
+            if not self.error or self.result_url is not None:
+                raise ValueError("失败任务须有错误说明且无下载地址")
+        elif self.result_url is not None or self.error is not None:
+            raise ValueError("未完成任务不能带结果或错误")
+        return self

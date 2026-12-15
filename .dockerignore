@@ -1,0 +1,7 @@
+*
+!main.py
+!backend/
+!backend/*.py
+!backend/requirements.txt
+!music_engine/
+!music_engine/*.py

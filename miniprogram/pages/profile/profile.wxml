@@ -1,0 +1,12 @@
+<view class="screen">
+  <view class="title">个人中心</view>
+  <view class="panel">
+    <view class="heading">本地体验用户</view>
+    <view class="hint">演示服务中的所有客户端共用同一份作品列表。请使用测试录音。</view>
+    <button bindtap="openSettings">管理录音权限</button>
+  </view>
+  <view class="panel">
+    <view class="heading">录音和作品</view>
+    <view class="hint">提交后录音和作品保留在后台内存中，最长 24 小时。删除作品会移除对应任务和成品。原始录音到期或服务重启后清除。</view>
+  </view>
+</view>

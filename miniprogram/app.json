@@ -1,0 +1,18 @@
+{
+  "pages": ["pages/create/create", "pages/works/works", "pages/profile/profile"],
+  "window": {
+    "navigationBarTitleText": "初雪音乐",
+    "navigationBarBackgroundColor": "#f3f7fc",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#f3f7fc"
+  },
+  "tabBar": {
+    "color": "#58677e",
+    "selectedColor": "#2359bb",
+    "list": [
+      {"pagePath": "pages/create/create", "text": "创作"},
+      {"pagePath": "pages/works/works", "text": "我的作品"},
+      {"pagePath": "pages/profile/profile", "text": "个人中心"}
+    ]
+  }
+}
