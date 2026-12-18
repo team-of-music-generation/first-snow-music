@@ -6,7 +6,7 @@ JSON 中 UUID 为连字符字符串，时间为整数 Unix 秒，空值为 null�
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 Style = Literal["demo", "baseline"]
 
@@ -15,6 +15,20 @@ class HealthResponse(BaseModel):
     """GET /health 返回 {"mode":"demo"}，mode 表示默认模式。"""
 
     mode: Literal["demo"] = "demo"
+
+
+class LoginRequest(BaseModel):
+    """POST /login 的微信 code；local 模式接受任意非空字符串。"""
+
+    code: str = Field(min_length=1, max_length=512)
+
+
+class LoginResponse(BaseModel):
+    """登录成功返回的 Token 与会话过期时间。"""
+
+    token: str
+    user_id: UUID
+    expires_at: int
 
 
 class UploadResponse(BaseModel):

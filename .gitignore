@@ -7,3 +7,7 @@ project.private.config.json
 .idea/
 .DS_Store
 /preview.wav
+/data/
+*.db
+/models/
+*.part*

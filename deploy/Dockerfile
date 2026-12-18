@@ -7,5 +7,8 @@ COPY backend/requirements.txt backend/requirements.txt
 RUN python -m pip install --no-cache-dir -r backend/requirements.txt
 COPY backend/ backend/
 COPY music_engine/ music_engine/
+ENV SNOW_DATA_DIR=/app/data
+RUN mkdir -p /app/data
+VOLUME ["/app/data"]
 EXPOSE 8000
 CMD ["python", "-m", "uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000"]

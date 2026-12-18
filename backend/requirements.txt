@@ -4,3 +4,7 @@ uvicorn>=0.30,<1
 python-multipart>=0.0.20,<1
 numpy>=1.26,<3
 httpx>=0.27,<1
+# 音高转写（终版）：transcpybe + CREPE 后端
+transcpybe[crepe]>=2.1
+# 续写模型（阶段3终版）：MIDI-GPT yellow_medium（CPU 可跑）
+midigpt[inference]>=0.4,<0.5
