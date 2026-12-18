@@ -6,15 +6,29 @@ JSON 中 UUID 为连字符字符串，时间为整数 Unix 秒，空值为 null�
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, Field, model_validator
 
-Style = Literal["demo", "baseline"]
+Style = Literal["demo", "baseline", "calm", "bright"]
 
 
 class HealthResponse(BaseModel):
     """GET /health 返回 {"mode":"demo"}，mode 表示默认模式。"""
 
     mode: Literal["demo"] = "demo"
+
+
+class LoginRequest(BaseModel):
+    """POST /login 的微信 code；local 模式接受任意非空字符串。"""
+
+    code: str = Field(min_length=1, max_length=512)
+
+
+class LoginResponse(BaseModel):
+    """登录成功返回的 Token 与会话过期时间。"""
+
+    token: str
+    user_id: UUID
+    expires_at: int
 
 
 class UploadResponse(BaseModel):
@@ -24,10 +38,17 @@ class UploadResponse(BaseModel):
 
 
 class GenerationRequest(BaseModel):
-    """创建任务的请求体。style 省略时沿用原小程序的固定演示模式。"""
+    """创建任务的请求体。demo 可不带录音；真实续写必须提供 audio_id。"""
 
-    audio_id: UUID
+    audio_id: UUID | None = None
     style: Style = "demo"
+
+    @model_validator(mode="after")
+    def check_audio(self) -> "GenerationRequest":
+        """真实续写需要录音；demo 是固定示例，可不依赖录音。"""
+        if self.style != "demo" and self.audio_id is None:
+            raise ValueError("按录音续写需要先上传录音")
+        return self
 
 
 class Task(BaseModel):
