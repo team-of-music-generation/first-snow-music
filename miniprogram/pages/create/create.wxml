@@ -1,32 +1,139 @@
-<view class="screen">
-  <view class="title">哼一段，记下灵感</view>
-  <view class="hint">录制 5–15 秒无伴奏哼唱，或从聊天中选择一段音频。</view>
-  <view class="panel center">
-    <button class="record {{recording ? 'active' : ''}}" disabled="{{busy}}" bindtap="record">
-      {{recording ? '停止录音' : (source ? '重新录音' : '开始录音')}}
+<view class="page">
+
+  <view class="hero">
+    <view class="hero-kicker">FIRST SNOW MUSIC · STUDIO</view>
+    <view class="hero-title">让灵感，从一段哼唱开始</view>
+    <view class="hero-sub">录制或选择音频，生成示例旋律，也可以按录音续写一段属于你的音乐。</view>
+    <view class="hero-status">
+      <text class="dot {{serverOk ? 'dot-ok' : 'dot-off'}}"></text>
+      <text>{{serverText}}</text>
+    </view>
+  </view>
+
+  <view class="section-head">
+    <view class="section-index">01</view>
+    <view class="section-copy">
+      <view class="section-title">准备音源</view>
+      <view class="section-sub">录制 5–15 秒，或从聊天文件里选一段音频。示例旋律模式可以跳过。</view>
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="action-row">
+      <button class="btn {{recording ? 'btn-danger' : 'btn-primary'}} btn-half" disabled="{{generating}}" bindtap="onToggleRecord">
+        {{recording ? '停止录音' : '开始录音'}}
+      </button>
+      <button class="btn btn-ghost btn-half" disabled="{{generating}}" bindtap="onChooseFile">从聊天选文件</button>
+    </view>
+
+    <view wx:if="{{recording}}" class="recording-hint">
+      <text class="record-pulse"></text>
+      <text>正在录音 {{recordSeconds}}s</text>
+    </view>
+
+    <view wx:if="{{sourcePath}}" class="source-panel">
+      <view class="source-main">
+        <view class="source-disc">
+          <view class="source-disc-label">AUDIO</view>
+        </view>
+        <view class="source-info">
+          <view class="source-title">{{sourceName || '已选择音频'}}</view>
+          <view class="source-sub">原音已就绪，可以试听或清除后重选</view>
+        </view>
+      </view>
+      <view class="source-actions">
+        <button class="btn btn-ghost btn-half" bindtap="onPlaySource">{{playingSource ? '暂停原音' : '播放原音'}}</button>
+        <button class="btn btn-ghost btn-half" bindtap="onClearSource">清除</button>
+      </view>
+    </view>
+  </view>
+
+  <view class="section-head">
+    <view class="section-index">02</view>
+    <view class="section-copy">
+      <view class="section-title">生成旋律</view>
+      <view class="section-sub">示例旋律是固定示例，不依赖录音；按录音续写可选择风格。提交后会每 2 秒自动刷新任务状态。</view>
+    </view>
+  </view>
+
+  <view class="card">
+    <view class="mode-switch">
+      <view class="mode-item {{mode === 'demo' ? 'mode-active' : ''}}" data-mode="demo" bindtap="onSwitchMode">
+        <view class="mode-name">示例旋律</view>
+        <view class="mode-desc">固定示例，无需录音，快速体验</view>
+      </view>
+      <view class="mode-item {{mode === 'recording' ? 'mode-active' : ''}}" data-mode="recording" bindtap="onSwitchMode">
+        <view class="mode-name">按录音续写</view>
+        <view class="mode-desc">基于你的哼唱扩展至 30 秒</view>
+      </view>
+    </view>
+
+    <view wx:if="{{mode === 'recording'}}" class="style-panel">
+      <view class="style-head">
+        <text class="style-title">续写风格</text>
+        <picker mode="selector" range="{{styleOptions}}" range-key="name" value="{{styleIndex}}" bindchange="onStyleChange" disabled="{{generating}}">
+          <view class="style-picker">{{selectedStyleName}}<text class="style-arrow"> ▾</text></view>
+        </picker>
+      </view>
+      <view class="style-desc">{{selectedStyleDesc}}</view>
+    </view>
+
+    <button class="btn btn-primary generate-btn" loading="{{generating}}" disabled="{{generating || (mode === 'recording' && !sourcePath)}}" bindtap="onGenerate">
+      {{generating ? '正在提交…' : (mode === 'demo' ? '生成示例旋律' : '续写旋律')}}
     </button>
-    <view class="hint">{{recording ? '录音中，满 15 秒自动停止' : 'WAV / MP3 · 最大 10 MB'}}</view>
-    <view class="row">
-      <button disabled="{{recording || busy}}" bindtap="choose">选择文件</button>
-      <button wx:if="{{source}}" disabled="{{recording}}" data-path="{{source}}" bindtap="play">{{playing === source ? '停止' : '听原音'}}</button>
-    </view>
+    <view wx:if="{{mode === 'recording' && !sourcePath}}" class="inline-warning">请先录制或选择一段音频</view>
   </view>
-  <view class="panel">
-    <view class="heading">
-      按录音续写
-      <switch checked="{{baseline}}" disabled="{{busy}}" bindchange="selectMode" color="#225bc0"/>
+
+  <block wx:if="{{task}}">
+    <view class="section-head">
+      <view class="section-index">03</view>
+      <view class="section-copy">
+        <view class="section-title">生成结果</view>
+        <view class="section-sub">任务 #{{task.id}} · {{statusText}}</view>
+      </view>
     </view>
-    <view class="hint">{{baseline ? '提取单音，用音高变化和反向排列续写到 30 秒。适合清晰的单人哼唱。' : '播放固定的 30 秒示例。开启后使用你的录音进行规则续写。'}}</view>
-    <button class="primary" disabled="{{!source || recording || busy}}" bindtap="submit">{{busy ? status : (baseline ? '生成续写旋律' : '生成示例旋律')}}</button>
-    <view class="warning" wx:if="{{error}}">{{error}}</view>
-    <button wx:if="{{pending && !busy}}" bindtap="resume">重新查询当前任务</button>
-  </view>
-  <view class="panel" wx:if="{{result}}">
-    <view class="heading">{{resultStyle === 'baseline' ? '规则续写' : '示例旋律'}}</view>
-    <view class="hint">结果最长保留 24 小时，重启后台后清空。</view>
-    <view class="row">
-      <button data-path="{{result}}" bindtap="play" disabled="{{recording}}">{{playing === result ? '停止' : '听旋律'}}</button>
-      <button bindtap="exportFile">导出 WAV</button>
+
+    <view class="card result-card">
+      <view class="result-top">
+        <view class="result-disc">
+          <view class="result-disc-label">SNOW</view>
+        </view>
+        <view class="result-info">
+          <view class="result-title">任务 #{{task.id}}</view>
+          <view class="result-sub">{{styleLabel}} · {{statusText}}</view>
+        </view>
+        <view class="tag tag-{{task.status}}">{{statusText}}</view>
+      </view>
+
+      <view class="query-row">
+        <text class="query-tip">状态会在生成过程中自动更新</text>
+        <button class="btn btn-ghost btn-mini" bindtap="onRefreshTask">查询状态</button>
+      </view>
+
+      <block wx:if="{{task.status === 'succeeded'}}">
+        <view class="wave-card">
+          <view class="wave-bar bar-1"></view>
+          <view class="wave-bar bar-2"></view>
+          <view class="wave-bar bar-3"></view>
+          <view class="wave-bar bar-4"></view>
+          <view class="wave-bar bar-5"></view>
+          <view class="wave-bar bar-6"></view>
+          <view class="wave-bar bar-7"></view>
+          <view class="wave-bar bar-8"></view>
+          <view class="wave-bar bar-9"></view>
+        </view>
+        <view class="result-actions">
+          <button class="btn btn-primary btn-half" bindtap="onPlayResult">{{playingResult ? '暂停结果' : '播放结果'}}</button>
+          <button class="btn btn-ghost btn-half" bindtap="onExport">导出分享</button>
+        </view>
+        <button wx:if="{{sourcePath}}" class="btn btn-ghost compare-btn" bindtap="onCompare">
+          {{comparing ? '停止对比' : '原音 / 结果 对比播放'}}
+        </button>
+      </block>
+
+      <view wx:elif="{{task.status === 'failed'}}" class="state-panel">{{task.error || '生成失败，请返回上一步重新提交。'}}</view>
+      <view wx:else class="state-panel">正在生成，请稍候…（每 2 秒自动刷新）</view>
     </view>
-  </view>
+  </block>
+
 </view>

@@ -1,14 +1,59 @@
-<view class="screen">
-  <view class="title">我的作品</view>
-  <view class="hint">单人演示环境 · 最长保留 24 小时</view>
-  <button bindtap="refresh">刷新列表</button>
-  <view class="panel" wx:if="{{message}}">{{message}}</view>
-  <view class="panel" wx:for="{{items}}" wx:key="id">
-    <view class="heading">{{item.title}} · {{item.status}}</view>
-    <view class="hint">{{item.created}}</view>
-    <view class="row">
-      <button wx:if="{{item.ready}}" data-id="{{item.id}}" bindtap="listen">试听 / 停止</button>
-      <button data-id="{{item.id}}" bindtap="remove">删除</button>
+<view class="page">
+
+  <view class="hero works-hero">
+    <view class="hero-kicker">MY CREATIONS</view>
+    <view class="hero-title">我的作品</view>
+    <view class="hero-sub">这里会显示所有生成任务，支持试听、删除和导出后的再次管理。</view>
+    <view class="works-summary">
+      <view class="summary-item">
+        <view class="summary-num">{{tasks.length}}</view>
+        <view class="summary-label">任务总数</view>
+      </view>
+      <view class="summary-divider"></view>
+      <view class="summary-item">
+        <view class="summary-num">{{loading ? '—' : '实时'}}</view>
+        <view class="summary-label">列表状态</view>
+      </view>
+      <button class="btn btn-ghost btn-refresh" bindtap="onRefresh">刷新</button>
     </view>
   </view>
+
+  <view wx:if="{{loading}}" class="empty-card">
+    <view class="skeleton-line long"></view>
+    <view class="skeleton-line"></view>
+    <view class="empty-text">作品加载中…</view>
+  </view>
+
+  <view wx:elif="{{tasks.length === 0}}" class="empty-card">
+    <view class="empty-disc">雪</view>
+    <view class="empty-title">还没有作品</view>
+    <view class="subtitle">去创作页生成第一段旋律吧</view>
+  </view>
+
+  <view wx:else>
+    <view class="list-head">
+      <view class="list-title">作品列表</view>
+      <view class="list-desc">点击试听，或删除不需要的任务</view>
+    </view>
+
+    <view class="card work-card" wx:for="{{tasks}}" wx:key="id">
+      <view class="work-top">
+        <view class="work-disc">
+          <view class="work-disc-label">SNOW</view>
+        </view>
+        <view class="work-info">
+          <view class="work-title">作品 #{{item.id}}</view>
+          <view class="work-meta">风格：{{item.styleText}}</view>
+          <view class="work-meta">创建：{{item.createdText}}</view>
+        </view>
+        <view class="tag tag-{{item.status}}">{{item.statusText}}</view>
+      </view>
+
+      <view class="work-actions">
+        <button class="btn btn-ghost btn-half" wx:if="{{item.status === 'succeeded'}}" data-index="{{index}}" bindtap="onPlay">试听</button>
+        <button class="btn btn-danger btn-half" data-index="{{index}}" bindtap="onDelete">删除</button>
+      </view>
+    </view>
+  </view>
+
 </view>

@@ -1,0 +1,1079 @@
+# A 交付包 → 最终仓库（仅列发生改动的 A 文件）
+# 生成日期：2026-12-18
+
+--- A交付/miniprogram/app.js
++++ 最终仓库/miniprogram/app.js
+@@ -4,18 +4,7 @@
+ App({
+   globalData: {
+     // 后端接口基础前缀。所有接口路径在 services/api.js 中相对此地址拼接。
+-    apiBase: 'http://127.0.0.1:8000/api',
+-
+-    // 演示身份。当前后台为单人联调模式，使用固定 demo 身份。
+-    // 待后台接入微信登录后，这里应改为真实登录态。
+-    demoOpenid: 'demo-user',
+-
+-    // 是否处于本地模拟器联调模式。为真时接口走 http，允许跳过域名校验。
+-    isLocalDebug: true
+-  },
+-
+-  onLaunch() {
+-    // 启动时不主动请求后台：后台可能尚未启动，避免首屏报错。
+-    // 健康检查由创作页首次进入时按需触发。
++    // 登录由 services/api.js 在首次需要时调用 wx.login -> POST /login 完成。
++    apiBase: 'http://127.0.0.1:8000/api'
+   }
+-})
++})
+--- A交付/miniprogram/pages/create/create.js
++++ 最终仓库/miniprogram/pages/create/create.js
+@@ -1,13 +1,25 @@
+-// create.js —— 创作页：录音管理、文件选择、提交、任务恢复、轮询、对比播放与导出
++// create.js —— 创作页：录音/选文件、登录、提交、任务恢复、轮询、对比播放与导出
+ const api = require('../../services/api.js')
+ const player = require('../../utils/player.js')
+ 
++const TASK_KEY = 'lastTaskId'
+ const STATUS_TEXT = {
+   queued: '排队中',
+-  processing: '生成中',
++  running: '生成中',
+   succeeded: '已完成',
+   failed: '失败'
+ }
++const STYLE_TEXT = {
++  demo: '示例旋律（固定示例）',
++  baseline: '中性续写',
++  calm: '舒缓',
++  bright: '明亮'
++}
++const STYLE_OPTIONS = [
++  { value: 'baseline', name: '中性续写', desc: '保留主题，平稳发展' },
++  { value: 'calm', name: '舒缓', desc: '节奏更慢，更平稳' },
++  { value: 'bright', name: '明亮', desc: '节奏更快，变化更大' }
++]
+ 
+ Page({
+   data: {
+@@ -15,26 +27,35 @@
+     serverText: '正在检查后台…',
+     recording: false,
+     recordSeconds: 0,
+-    sourcePath: '',      // 本地音源临时路径
++    sourcePath: '',
+     sourceName: '',
+-    mode: 'demo',        // demo | recording
++    mode: 'demo',
++    styleOptions: STYLE_OPTIONS,
++    styleIndex: 0,
++    styleValue: 'baseline',
++    selectedStyleName: STYLE_OPTIONS[0].name,
++    selectedStyleDesc: STYLE_OPTIONS[0].desc,
+     generating: false,
+-    task: null,          // 当前任务 { id, status, style, output }
++    task: null,
+     statusText: '',
++    styleLabel: '',
+     playingSource: false,
+     playingResult: false,
+     comparing: false,
+-    resultPath: ''       // 结果的本地临时文件路径
++    resultPath: ''
+   },
+ 
+   recorder: null,
+   pollTimer: null,
+   recordTimer: null,
++  pollDeadline: 0,
++  audioId: '',
+ 
+   onLoad() {
+     this.recorder = wx.getRecorderManager()
+     this.recorder.onStop((res) => this.onRecordStop(res))
+     this.recorder.onError((err) => {
++      this.stopRecordTimer()
+       this.setData({ recording: false })
+       wx.showToast({ title: '录音失败', icon: 'none' })
+       console.error('recorder error', err)
+@@ -44,7 +65,6 @@
+   },
+ 
+   onShow() {
+-    // 从「我的作品」返回时，若当前任务仍在进行则继续轮询。
+     if (this.data.task && this.isPending(this.data.task.status)) this.startPolling()
+   },
+ 
+@@ -56,38 +76,56 @@
+ 
+   onHide() {
+     this.stopPolling()
+-  },
+-
+-  // ---------- 后台健康检查 ----------
++    if (this.data.recording) this.recorder.stop()
++  },
++
++  // ---------- 后台健康检查与登录 ----------
+   checkServer() {
+     api.health()
+-      .then((res) => {
+-        this.setData({
+-          serverOk: true,
+-          serverText: '后台已连接' + (res && res.mode === 'demo' ? ' · 演示模式' : '')
+-        })
+-      })
+-      .catch((err) => {
+-        this.setData({ serverOk: false, serverText: err.message })
+-      })
++      .then(() => {
++        this.setData({ serverOk: true, serverText: '后台已连接 · 正在登录…' })
++        return api.ensureLogin()
++      })
++      .then(() => this.setData({ serverOk: true, serverText: '后台已连接 · 已登录' }))
++      .catch((err) => this.setData({ serverOk: false, serverText: err.message }))
+   },
+ 
+   // ---------- 任务恢复 ----------
+   restoreTask() {
+-    const id = wx.getStorageSync('lastTaskId')
++    const id = wx.getStorageSync(TASK_KEY)
+     if (!id) return
+-    api.getTask(id)
++    api.task(id)
+       .then((task) => {
+-        if (task && !this.isFinished(task.status)) {
++        if (task && this.isPending(task.status)) {
+           this.applyTask(task)
+           this.startPolling()
+         }
+       })
+-      .catch(() => wx.removeStorageSync('lastTaskId'))
++      .catch(() => wx.removeStorageSync(TASK_KEY))
++  },
++
++  // ---------- 音源 ----------
++  setSource(path, name) {
++    this.stopPolling()
++    player.stop()
++    this.audioId = ''
++    wx.removeStorageSync(TASK_KEY)
++    this.setData({
++      sourcePath: path,
++      sourceName: name || '已选择音频',
++      playingSource: false,
++      playingResult: false,
++      comparing: false,
++      task: null,
++      statusText: '',
++      styleLabel: '',
++      resultPath: ''
++    })
+   },
+ 
+   // ---------- 录音 ----------
+   onToggleRecord() {
++    if (this.data.generating) return
+     if (this.data.recording) {
+       this.recorder.stop()
+     } else {
+@@ -110,7 +148,13 @@
+ 
+   doStartRecord() {
+     this.setData({ recording: true, recordSeconds: 0 })
+-    this.recorder.start({ duration: 15000, format: 'mp3', sampleRate: 16000 })
++    this.recorder.start({
++      duration: 15000,
++      format: 'mp3',
++      sampleRate: 16000,
++      numberOfChannels: 1,
++      encodeBitRate: 48000
++    })
+     this.recordTimer = setInterval(() => {
+       this.setData({ recordSeconds: this.data.recordSeconds + 1 })
+     }, 1000)
+@@ -120,12 +164,12 @@
+     this.stopRecordTimer()
+     this.setData({ recording: false })
+     if (!res || !res.tempFilePath) return
+-    this.setData({
+-      sourcePath: res.tempFilePath,
+-      sourceName: '录音 ' + this.data.recordSeconds + 's',
+-      playingSource: false,
+-      playingResult: false
+-    })
++    const duration = Number(res.duration) || this.data.recordSeconds * 1000
++    if (duration < 5000) {
++      wx.showToast({ title: '录音至少 5 秒', icon: 'none' })
++      return
++    }
++    this.setSource(res.tempFilePath, '录音 ' + Math.round(duration / 1000) + 's')
+   },
+ 
+   stopRecordTimer() {
+@@ -137,36 +181,57 @@
+ 
+   // ---------- 从聊天文件选择 ----------
+   onChooseFile() {
++    if (this.data.generating) return
+     wx.chooseMessageFile({
+       count: 1,
+       type: 'file',
+-      extension: ['mp3', 'wav', 'm4a', 'aac'],
++      extension: ['mp3', 'wav', 'm4a'],
+       success: (res) => {
+-        const f = res.tempFiles[0]
++        const f = res.tempFiles && res.tempFiles[0]
+         if (!f) return
+-        this.setData({
+-          sourcePath: f.path,
+-          sourceName: f.name,
+-          playingSource: false,
+-          playingResult: false
+-        })
++        if (f.size > 10 * 1024 * 1024) {
++          wx.showToast({ title: '文件超过 10 MB', icon: 'none' })
++          return
++        }
++        this.setSource(f.path, f.name)
+       }
+     })
+   },
+ 
+   onClearSource() {
+     player.stop()
+-    this.setData({ sourcePath: '', sourceName: '', playingSource: false, playingResult: false, comparing: false })
+-  },
+-
+-  // ---------- 模式切换 ----------
++    this.audioId = ''
++    this.setData({
++      sourcePath: '',
++      sourceName: '',
++      playingSource: false,
++      playingResult: false,
++      comparing: false
++    })
++  },
++
++  // ---------- 模式与风格 ----------
+   onSwitchMode(e) {
++    if (this.data.generating) return
+     this.setData({ mode: e.currentTarget.dataset.mode })
++  },
++
++  onStyleChange(e) {
++    const index = Number(e.detail.value) || 0
++    const option = STYLE_OPTIONS[index] || STYLE_OPTIONS[0]
++    this.setData({
++      styleIndex: index,
++      styleValue: option.value,
++      selectedStyleName: option.name,
++      selectedStyleDesc: option.desc
++    })
+   },
+ 
+   // ---------- 生成 ----------
+   async onGenerate() {
+-    if (this.data.mode === 'recording' && !this.data.sourcePath) {
++    if (this.data.generating) return
++    const isDemo = this.data.mode === 'demo'
++    if (!isDemo && !this.data.sourcePath) {
+       wx.showToast({ title: '请先准备音源', icon: 'none' })
+       return
+     }
+@@ -174,22 +239,29 @@
+     wx.showLoading({ title: '正在提交…' })
+ 
+     try {
+-      let payload = { mode: this.data.mode, style: 'baseline' }
+-
+-      // 按录音续写：先上传录音拿到 recording_id。
+-      if (this.data.mode === 'recording') {
+-        const up = await api.uploadRecording(this.data.sourcePath)
+-        payload.recording_id = up.recording_id || up.id
+-        if (!payload.recording_id) throw new Error('后台未返回 recording_id，请与 B 核对上传接口字段')
++      const style = isDemo ? 'demo' : this.data.styleValue
++      let audioId = null
++      if (!isDemo) {
++        if (!this.audioId) {
++          const up = await api.upload(this.data.sourcePath)
++          if (!up || !up.audio_id) throw new Error('后台上传未返回 audio_id')
++          this.audioId = up.audio_id
++        }
++        audioId = this.audioId
+       }
+ 
+-      const created = await api.generate(payload)
+-      const taskId = created.task_id || created.id
+-      if (!taskId) throw new Error('后台未返回 task_id，请与 B 核对生成接口字段')
+-
+-      wx.setStorageSync('lastTaskId', taskId)
+-      const task = await api.getTask(taskId)
+-      this.applyTask(task)
++      const created = await api.generate(audioId, style)
++      if (!created || !created.id) throw new Error('后台未返回任务 id')
++      wx.setStorageSync(TASK_KEY, created.id)
++      this.stopPolling()
++      player.stop()
++      this.setData({
++        resultPath: '',
++        playingSource: false,
++        playingResult: false,
++        comparing: false
++      })
++      this.applyTask(created)
+       this.startPolling()
+       wx.showToast({ title: '已提交', icon: 'success' })
+     } catch (err) {
+@@ -203,6 +275,7 @@
+   // ---------- 轮询 ----------
+   startPolling() {
+     this.stopPolling()
++    this.pollDeadline = Date.now() + 120000
+     this.pollTimer = setInterval(() => this.refreshTask(), 2000)
+   },
+ 
+@@ -216,24 +289,27 @@
+   refreshTask() {
+     const id = this.data.task && this.data.task.id
+     if (!id) return this.stopPolling()
+-    api.getTask(id)
++    if (this.pollDeadline && Date.now() > this.pollDeadline) {
++      this.stopPolling()
++      wx.showToast({ title: '等待超时，请点查询状态', icon: 'none' })
++      return
++    }
++    api.task(id)
+       .then((task) => {
+         this.applyTask(task)
+         if (this.isFinished(task.status)) {
+           this.stopPolling()
+-          // 生成成功后自动下载结果，方便立即试听。
+           if (task.status === 'succeeded') this.fetchResult(id)
+         }
+       })
+       .catch(() => {})
+   },
+ 
+-  // 手动查询任务状态，对应创作页的「查询状态」按钮。
+   onRefreshTask() {
+     const id = this.data.task && this.data.task.id
+     if (!id) return
+     wx.showLoading({ title: '查询中…' })
+-    api.getTask(id)
++    api.task(id)
+       .then((task) => {
+         this.applyTask(task)
+         if (this.isFinished(task.status)) {
+@@ -252,12 +328,13 @@
+   applyTask(task) {
+     this.setData({
+       task: task,
+-      statusText: STATUS_TEXT[task.status] || task.status
++      statusText: STATUS_TEXT[task.status] || task.status,
++      styleLabel: STYLE_TEXT[task.style] || task.style || '—'
+     })
+   },
+ 
+   isPending(status) {
+-    return status === 'queued' || status === 'processing'
++    return status === 'queued' || status === 'running'
+   },
+ 
+   isFinished(status) {
+@@ -267,7 +344,7 @@
+   // ---------- 播放 ----------
+   async fetchResult(id) {
+     try {
+-      const path = await api.downloadAudio(id)
++      const path = await api.download(id)
+       this.setData({ resultPath: path })
+     } catch (err) {
+       console.error('download result failed', err)
+
+--- A交付/miniprogram/pages/create/create.wxml
++++ 最终仓库/miniprogram/pages/create/create.wxml
+@@ -20,10 +20,10 @@
+ 
+   <view class="card">
+     <view class="action-row">
+-      <button class="btn {{recording ? 'btn-danger' : 'btn-primary'}} btn-half" bindtap="onToggleRecord">
++      <button class="btn {{recording ? 'btn-danger' : 'btn-primary'}} btn-half" disabled="{{generating}}" bindtap="onToggleRecord">
+         {{recording ? '停止录音' : '开始录音'}}
+       </button>
+-      <button class="btn btn-ghost btn-half" bindtap="onChooseFile">从聊天选文件</button>
++      <button class="btn btn-ghost btn-half" disabled="{{generating}}" bindtap="onChooseFile">从聊天选文件</button>
+     </view>
+ 
+     <view wx:if="{{recording}}" class="recording-hint">
+@@ -52,7 +52,7 @@
+     <view class="section-index">02</view>
+     <view class="section-copy">
+       <view class="section-title">生成旋律</view>
+-      <view class="section-sub">选择生成方式，提交后会每 2 秒自动刷新任务状态。</view>
++      <view class="section-sub">示例旋律是固定示例，不依赖录音；按录音续写可选择风格。提交后会每 2 秒自动刷新任务状态。</view>
+     </view>
+   </view>
+ 
+@@ -60,12 +60,22 @@
+     <view class="mode-switch">
+       <view class="mode-item {{mode === 'demo' ? 'mode-active' : ''}}" data-mode="demo" bindtap="onSwitchMode">
+         <view class="mode-name">示例旋律</view>
+-        <view class="mode-desc">无需音源，快速体验</view>
++        <view class="mode-desc">固定示例，无需录音，快速体验</view>
+       </view>
+       <view class="mode-item {{mode === 'recording' ? 'mode-active' : ''}}" data-mode="recording" bindtap="onSwitchMode">
+         <view class="mode-name">按录音续写</view>
+         <view class="mode-desc">基于你的哼唱扩展至 30 秒</view>
+       </view>
++    </view>
++
++    <view wx:if="{{mode === 'recording'}}" class="style-panel">
++      <view class="style-head">
++        <text class="style-title">续写风格</text>
++        <picker mode="selector" range="{{styleOptions}}" range-key="name" value="{{styleIndex}}" bindchange="onStyleChange" disabled="{{generating}}">
++          <view class="style-picker">{{selectedStyleName}}<text class="style-arrow"> ▾</text></view>
++        </picker>
++      </view>
++      <view class="style-desc">{{selectedStyleDesc}}</view>
+     </view>
+ 
+     <button class="btn btn-primary generate-btn" loading="{{generating}}" disabled="{{generating || (mode === 'recording' && !sourcePath)}}" bindtap="onGenerate">
+@@ -90,7 +100,7 @@
+         </view>
+         <view class="result-info">
+           <view class="result-title">任务 #{{task.id}}</view>
+-          <view class="result-sub">{{statusText}}</view>
++          <view class="result-sub">{{styleLabel}} · {{statusText}}</view>
+         </view>
+         <view class="tag tag-{{task.status}}">{{statusText}}</view>
+       </view>
+@@ -121,9 +131,9 @@
+         </button>
+       </block>
+ 
+-      <view wx:elif="{{task.status === 'failed'}}" class="state-panel">生成失败，请返回上一步重新提交。</view>
++      <view wx:elif="{{task.status === 'failed'}}" class="state-panel">{{task.error || '生成失败，请返回上一步重新提交。'}}</view>
+       <view wx:else class="state-panel">正在生成，请稍候…（每 2 秒自动刷新）</view>
+     </view>
+   </block>
+ 
+-</view>
++</view>
+--- A交付/miniprogram/pages/create/create.wxss
++++ 最终仓库/miniprogram/pages/create/create.wxss
+@@ -132,6 +132,47 @@
+   font-size: 21rpx;
+   color: var(--ink-sub);
+   line-height: 1.45;
++}
++
++.style-panel {
++  margin-top: 22rpx;
++  padding: 22rpx 24rpx;
++  border-radius: 22rpx;
++  background: #f5f8f8;
++}
++
++.style-head {
++  display: flex;
++  align-items: center;
++  justify-content: space-between;
++  gap: 16rpx;
++}
++
++.style-title {
++  font-size: 24rpx;
++  color: var(--ink-sub);
++}
++
++.style-picker {
++  padding: 10rpx 22rpx;
++  border-radius: 999rpx;
++  background: #ffffff;
++  border: 1rpx solid var(--line);
++  color: var(--brand-deep);
++  font-size: 24rpx;
++  font-weight: 600;
++}
++
++.style-arrow {
++  color: var(--ink-sub);
++  font-size: 18rpx;
++}
++
++.style-desc {
++  margin-top: 14rpx;
++  font-size: 21rpx;
++  color: var(--ink-sub);
++  line-height: 1.5;
+ }
+ 
+ .generate-btn {
+
+--- A交付/miniprogram/pages/profile/profile.js
++++ 最终仓库/miniprogram/pages/profile/profile.js
+@@ -1,6 +1,31 @@
+-// profile.js —— 演示身份、数据保留期限说明与权限入口
++// profile.js —— 登录状态、数据保留说明与录音权限入口
++const api = require('../../services/api.js')
++
+ Page({
+-  data: {},
++  data: {
++    loginText: '正在登录…',
++    loginError: '',
++    shortId: '—'
++  },
++
++  onShow() {
++    this.refreshLogin()
++  },
++
++  refreshLogin() {
++    api.ensureLogin()
++      .then((session) => {
++        const id = (session && session.userId) || ''
++        this.setData({
++          loginText: '已登录',
++          loginError: '',
++          shortId: id ? id.slice(0, 8) : '—'
++        })
++      })
++      .catch((err) => {
++        this.setData({ loginText: '未登录', loginError: err.message })
++      })
++  },
+ 
+   onOpenSetting() {
+     wx.openSetting({
+@@ -13,4 +38,4 @@
+       }
+     })
+   }
+-})
++})
+--- A交付/miniprogram/pages/profile/profile.wxml
++++ 最终仓库/miniprogram/pages/profile/profile.wxml
+@@ -4,42 +4,56 @@
+     <view class="profile-head">
+       <view class="profile-avatar">雪</view>
+       <view class="profile-copy">
+-        <view class="hero-kicker">DEMO USER</view>
+-        <view class="hero-title">演示用户</view>
+-        <view class="hero-sub">单人联调模式 · 初雪音乐</view>
++        <view class="hero-kicker">WECHAT USER</view>
++        <view class="hero-title">我的</view>
++        <view class="hero-sub">初雪音乐 · 微信小程序</view>
+       </view>
+     </view>
+-    <view class="profile-badge">本地联调身份</view>
++    <view class="profile-badge">{{loginText}}</view>
+   </view>
+ 
+   <view class="section-head">
+     <view class="section-index">01</view>
+     <view class="section-copy">
+       <view class="section-title">关于数据</view>
+-      <view class="section-sub">当前后台仅供小组单人联调，数据不会长期保存。</view>
++      <view class="section-sub">作品和录音按当前微信账号隔离保存。</view>
+     </view>
+   </view>
+ 
+   <view class="card info-card">
+     <view class="info-row">
+-      <view class="info-mark">共</view>
++      <view class="info-mark">我</view>
+       <view class="info-copy">
+-        <view class="info-title">共用一份内存数据</view>
+-        <view class="info-sub">所有客户端当前连接到同一份演示数据</view>
++        <view class="info-title">当前账号</view>
++        <view class="info-sub">用户 ID：{{shortId}}</view>
+       </view>
+     </view>
+     <view class="info-row">
+-      <view class="info-mark">临</view>
++      <view class="info-mark">隔</view>
+       <view class="info-copy">
+-        <view class="info-title">服务重启后数据会清空</view>
+-        <view class="info-sub">联调阶段不要依赖服务器长期保存作品</view>
++        <view class="info-title">作品按账号隔离</view>
++        <view class="info-sub">其他微信用户看不到你的录音和作品</view>
++      </view>
++    </view>
++    <view class="info-row">
++      <view class="info-mark">留</view>
++      <view class="info-copy">
++        <view class="info-title">保留 24 小时</view>
++        <view class="info-sub">录音和作品过期自动清理；服务重启后已成功作品仍保留</view>
+       </view>
+     </view>
+     <view class="info-row">
+       <view class="info-mark">导</view>
+       <view class="info-copy">
+-        <view class="info-title">作品为临时保存</view>
+-        <view class="info-sub">请生成后及时导出分享，保留 WAV 文件</view>
++        <view class="info-title">请及时导出</view>
++        <view class="info-sub">生成后可在创作页试听、导出 WAV 文件</view>
++      </view>
++    </view>
++    <view wx:if="{{loginError}}" class="info-row">
++      <view class="info-mark">!</view>
++      <view class="info-copy">
++        <view class="info-title">登录提示</view>
++        <view class="info-sub">{{loginError}}</view>
+       </view>
+     </view>
+   </view>
+@@ -65,4 +79,4 @@
+ 
+   <view class="footer">初雪音乐 · first-snow-music</view>
+ 
+-</view>
++</view>
+--- A交付/miniprogram/pages/works/works.js
++++ 最终仓库/miniprogram/pages/works/works.js
+@@ -4,9 +4,22 @@
+ 
+ const STATUS_TEXT = {
+   queued: '排队中',
+-  processing: '生成中',
++  running: '生成中',
+   succeeded: '已完成',
+   failed: '失败'
++}
++const STYLE_TEXT = {
++  demo: '示例旋律（固定示例）',
++  baseline: '中性续写',
++  calm: '舒缓',
++  bright: '明亮'
++}
++
++function formatTime(seconds) {
++  if (!seconds) return '—'
++  const date = new Date(seconds * 1000)
++  const two = (n) => (n < 10 ? '0' + n : '' + n)
++  return (date.getMonth() + 1) + '-' + two(date.getDate()) + ' ' + two(date.getHours()) + ':' + two(date.getMinutes())
+ }
+ 
+ Page({
+@@ -15,12 +28,7 @@
+     loading: true
+   },
+ 
+-  onLoad() {
+-    this.load()
+-  },
+-
+   onShow() {
+-    // 每次进入都刷新，保证创作页产生的新任务可见。
+     this.load()
+   },
+ 
+@@ -38,11 +46,12 @@
+ 
+   load(done) {
+     this.setData({ loading: true })
+-    api.listTasks()
+-      .then((res) => {
+-        const list = (res && (res.tasks || res.data)) || []
+-        const tasks = list.map((t) => Object.assign({}, t, {
+-          statusText: STATUS_TEXT[t.status] || t.status
++    api.works()
++      .then((list) => {
++        const tasks = (Array.isArray(list) ? list : []).map((t) => Object.assign({}, t, {
++          statusText: STATUS_TEXT[t.status] || t.status,
++          styleText: STYLE_TEXT[t.style] || t.style || '—',
++          createdText: formatTime(t.created_at)
+         }))
+         this.setData({ tasks: tasks, loading: false })
+       })
+@@ -50,7 +59,7 @@
+         this.setData({ loading: false })
+         wx.showToast({ title: err.message, icon: 'none' })
+       })
+-      .finally(() => { if (done) done() })
++      .then(() => { if (done) done() })
+   },
+ 
+   onRefresh() {
+@@ -60,8 +69,9 @@
+   // 下载并试听
+   onPlay(e) {
+     const task = this.data.tasks[e.currentTarget.dataset.index]
++    if (!task) return
+     wx.showLoading({ title: '加载中…' })
+-    api.downloadAudio(task.id)
++    api.download(task.id)
+       .then((path) => {
+         wx.hideLoading()
+         player.play(path, {
+@@ -77,13 +87,14 @@
+   // 确认后删除
+   onDelete(e) {
+     const task = this.data.tasks[e.currentTarget.dataset.index]
++    if (!task) return
+     wx.showModal({
+       title: '删除作品',
+-      content: '确定删除 #' + task.id + ' 吗？此操作不可恢复。',
++      content: '确定删除这个作品吗？删除后无法恢复。',
+       confirmColor: '#c0504d',
+       success: (res) => {
+         if (!res.confirm) return
+-        api.removeTask(task.id)
++        api.remove(task.id)
+           .then(() => {
+             wx.showToast({ title: '已删除', icon: 'success' })
+             this.load()
+@@ -92,4 +103,4 @@
+       }
+     })
+   }
+-})
++})
+--- A交付/miniprogram/pages/works/works.wxml
++++ 最终仓库/miniprogram/pages/works/works.wxml
+@@ -43,8 +43,8 @@
+         </view>
+         <view class="work-info">
+           <view class="work-title">作品 #{{item.id}}</view>
+-          <view class="work-meta">风格：{{item.style || '—'}}</view>
+-          <view class="work-meta">创建：{{item.createdAt || '—'}}</view>
++          <view class="work-meta">风格：{{item.styleText}}</view>
++          <view class="work-meta">创建：{{item.createdText}}</view>
+         </view>
+         <view class="tag tag-{{item.status}}">{{item.statusText}}</view>
+       </view>
+
+--- A交付/miniprogram/services/api.js
++++ 最终仓库/miniprogram/services/api.js
+@@ -1,123 +1,225 @@
+ // services/api.js —— 统一封装 wx.request / wx.uploadFile / wx.downloadFile
+ //
+-// 后端接口契约（共 8 个 HTTP 接口，来自 README 的联调说明）。
+-// ⚠️ 需与程序员 B 核对：路径、字段名、状态取值。核对后只需改本文件的 PATH 与字段映射。
++// 后端接口（9 个）：
++//   GET  /health                       不需要登录
++//   POST /login                        {code} -> {token,user_id,expires_at}
++//   GET  /audio/upload                 multipart file -> {audio_id}
++//   POST /music/generate               {audio_id?,style} -> Task
++//   GET  /tasks/:id                    -> Task
++//   GET  /music/list                   -> Task[]
++//   GET  /music/:id                    -> Task
++//   GET  /music/:id/download           -> WAV 临时文件
++//   DELETE /music/:id                  -> 204
+ //
+-//   1. 健康检查    GET  /api/health                    -> { mode: 'demo' }
+-//   2. 录音上传    POST /api/recordings                (multipart: file) -> { recording_id, duration }
+-//   3. 生成旋律    POST /api/generate                  (JSON: { mode, style, recording_id? }) -> { task_id }
+-//   4. 查询任务    GET  /api/tasks/:id                 -> { id, status, style, progress?, output? }
+-//   5. 任务列表    GET  /api/tasks                     -> { tasks: [...] }
+-//   6. 试听下载    GET  /api/tasks/:id/audio           -> 二进制 WAV
+-//   7. 删除任务    DELETE /api/tasks/:id              -> { ok: true }
+-//   8. 风格列表    GET  /api/styles                    -> { styles: ['demo','baseline', ...] }
+-//
+-// 任务状态 status 约定：queued | processing | succeeded | failed
+-// 生成模式 mode 约定：demo（固定示例）| recording（按录音续写）
+-
+-const app = getApp()
+-
+-const PATH = {
+-  health: '/health',
+-  upload: '/recordings',
+-  generate: '/generate',
+-  task: (id) => `/tasks/${id}`,
+-  tasks: '/tasks',
+-  audio: (id) => `/tasks/${id}/audio`,
+-  remove: (id) => `/tasks/${id}`,
+-  styles: '/styles'
++// 除 /health、/login 外都会自动带 Authorization: Bearer <token>；
++// token 失效时自动 wx.login 重登并重试一次。
++
++const SESSION_KEY = 'snowAuthSession'
++
++let session = null
++let loginPromise = null
++
++function appInstance() {
++  return typeof getApp === 'function' ? getApp() : null
+ }
+ 
+ function baseUrl() {
++  const app = appInstance()
+   return (app && app.globalData && app.globalData.apiBase) || 'http://127.0.0.1:8000/api'
+ }
+ 
+-// 统一处理 wx.request 的返回：resolve 业务数据，reject 带可读信息的 Error。
+-function request(method, path, data) {
++function loadSession() {
++  if (session) return session
++  const saved = wx.getStorageSync(SESSION_KEY)
++  if (saved && saved.token) {
++    session = {
++      token: saved.token,
++      userId: saved.userId || '',
++      expiresAt: Number(saved.expiresAt) || 0
++    }
++  }
++  return session
++}
++
++function saveSession(data) {
++  session = {
++    token: data.token,
++    userId: data.user_id || '',
++    expiresAt: Number(data.expires_at) || 0
++  }
++  wx.setStorageSync(SESSION_KEY, session)
++  return session
++}
++
++function sessionValid(s) {
++  return !!(s && s.token && s.expiresAt * 1000 > Date.now() + 60000)
++}
++
++function parseBody(data) {
++  if (typeof data !== 'string') return data
++  try { return JSON.parse(data) } catch (e) { return data }
++}
++
++function errorFrom(status, data, fallback) {
++  let detail = data
++  if (detail && typeof detail === 'object' && !Array.isArray(detail)) detail = detail.detail
++  if (Array.isArray(detail)) {
++    detail = detail.map((item) => item && (item.msg || item)).filter(Boolean).join('；')
++  }
++  if (typeof detail !== 'string' || !detail) detail = fallback || ('请求失败（' + status + '）')
++  const err = new Error(detail)
++  err.statusCode = status
++  return err
++}
++
++function rawRequest(method, path, data, token) {
+   return new Promise((resolve, reject) => {
++    const header = { 'content-type': 'application/json' }
++    if (token) header.Authorization = 'Bearer ' + token
+     wx.request({
+       url: baseUrl() + path,
+       method: method,
+       data: data,
+-      header: { 'content-type': 'application/json' },
+-      success(res) {
+-        const status = res.statusCode
+-        if (status >= 200 && status < 300) {
+-          resolve(res.data)
+-        } else {
+-          reject(new Error(`请求失败(${status}): ${JSON.stringify(res.data)}`))
+-        }
++      header: header,
++      timeout: 10000,
++      success(res) {
++        if (res.statusCode === 204) { resolve(null); return }
++        if (res.statusCode >= 200 && res.statusCode < 300) { resolve(res.data); return }
++        reject(errorFrom(res.statusCode, res.data))
+       },
+       fail(err) {
+-        reject(new Error(`网络异常: ${err.errMsg || '无法连接后台，请检查 SSH 隧道是否开启'}`))
++        reject(new Error('连接失败，请检查后台地址和服务' + (err && err.errMsg ? '：' + err.errMsg : '')))
+       }
+     })
+   })
+ }
+ 
+-// 上传录音文件。filePath 来自 wx.getRecorderManager 或 wx.chooseMessageFile。
+-function uploadRecording(filePath, name) {
++function requestLogin() {
++  if (loginPromise) return loginPromise
++  loginPromise = new Promise((resolve, reject) => {
++    wx.login({
++      success(res) {
++        if (res && res.code) resolve(res.code)
++        else reject(new Error('微信登录失败，请重试'))
++      },
++      fail() { reject(new Error('微信登录失败，请重试')) }
++    })
++  })
++    .catch((err) => {
++      // 仅本地模拟器兜底：后端 local 模式接受任意非空 code；生产域名不会走这里。
++      const base = baseUrl()
++      if (base.indexOf('http://127.0.0.1') === 0 || base.indexOf('http://localhost') === 0) {
++        return 'local-debug'
++      }
++      throw err
++    })
++    .then((code) => {
++      if (!code) throw new Error('微信登录失败，请重试')
++      return rawRequest('POST', '/login', { code: code })
++    })
++    .then((data) => {
++      if (!data || !data.token) throw new Error('登录失败：后台未返回 token')
++      return saveSession(data)
++    })
++  loginPromise = loginPromise.then(
++    (value) => { loginPromise = null; return value },
++    (err) => { loginPromise = null; throw err }
++  )
++  return loginPromise
++}
++
++function ensureLogin(force) {
++  if (!force) {
++    const current = loadSession()
++    if (sessionValid(current)) return Promise.resolve(current)
++  }
++  return requestLogin()
++}
++
++function authorized(call) {
++  return ensureLogin(false).then((current) =>
++    call(current.token).catch((err) => {
++      if (err && err.statusCode === 401) {
++        return ensureLogin(true).then((fresh) => call(fresh.token))
++      }
++      throw err
++    })
++  )
++}
++
++function uploadOnce(filePath, token) {
+   return new Promise((resolve, reject) => {
+     wx.uploadFile({
+-      url: baseUrl() + PATH.upload,
++      url: baseUrl() + '/audio/upload',
+       filePath: filePath,
+-      name: name || 'file',
+-      formData: {
+-        openid: app.globalData.demoOpenid
+-      },
+-      success(res) {
+-        if (res.statusCode < 200 || res.statusCode >= 300) {
+-          reject(new Error(`上传失败(${res.statusCode}): ${res.data}`))
+-          return
+-        }
+-        let data = res.data
+-        if (typeof data === 'string') {
+-          try { data = JSON.parse(data) } catch (e) { /* 保留原字符串 */ }
+-        }
+-        resolve(data)
+-      },
+-      fail(err) {
+-        reject(new Error(`上传网络异常: ${err.errMsg || '请检查 SSH 隧道'}`))
+-      }
+-    })
+-  })
+-}
+-
+-// 下载试听音频到本地临时文件，用于 wx.createInnerAudioContext 播放。
+-function downloadAudio(taskId) {
++      name: 'file',
++      header: { Authorization: 'Bearer ' + token },
++      timeout: 30000,
++      success(res) {
++        const data = parseBody(res.data)
++        if (res.statusCode >= 200 && res.statusCode < 300) { resolve(data); return }
++        reject(errorFrom(res.statusCode, data, '上传失败（' + res.statusCode + '）'))
++      },
++      fail() { reject(new Error('上传失败，请检查音频文件和网络')) }
++    })
++  })
++}
++
++function downloadOnce(id, token) {
+   return new Promise((resolve, reject) => {
+     wx.downloadFile({
+-      url: baseUrl() + PATH.audio(taskId),
+-      success(res) {
+-        if (res.statusCode === 200 && res.tempFilePath) {
+-          resolve(res.tempFilePath)
+-        } else {
+-          reject(new Error(`下载失败(${res.statusCode})`))
+-        }
+-      },
+-      fail(err) {
+-        reject(new Error(`下载网络异常: ${err.errMsg || '请检查 SSH 隧道'}`))
+-      }
+-    })
+-  })
++      url: baseUrl() + '/music/' + id + '/download',
++      header: { Authorization: 'Bearer ' + token },
++      success(res) {
++        if (res.statusCode === 200 && res.tempFilePath) { resolve(res.tempFilePath); return }
++        const err = new Error(res.statusCode === 401 ? '登录已过期，请重新登录' : '无法下载，作品可能尚未完成或已过期')
++        err.statusCode = res.statusCode
++        reject(err)
++      },
++      fail() { reject(new Error('下载失败，请检查网络')) }
++    })
++  })
++}
++
++function upload(filePath) {
++  return authorized((token) => uploadOnce(filePath, token))
++}
++
++function generate(audioId, style) {
++  const payload = { style: style || 'demo' }
++  if (audioId) payload.audio_id = audioId
++  return authorized((token) => rawRequest('POST', '/music/generate', payload, token))
++}
++
++function task(id) {
++  return authorized((token) => rawRequest('GET', '/tasks/' + id, undefined, token))
++}
++
++function detail(id) {
++  return authorized((token) => rawRequest('GET', '/music/' + id, undefined, token))
++}
++
++function works() {
++  return authorized((token) => rawRequest('GET', '/music/list', undefined, token))
++}
++
++function download(id) {
++  return authorized((token) => downloadOnce(id, token))
++}
++
++function remove(id) {
++  return authorized((token) => rawRequest('DELETE', '/music/' + id, undefined, token))
+ }
+ 
+ module.exports = {
+-  PATH,
+-  // 1 健康检查
+-  health: () => request('GET', PATH.health),
+-  // 2 录音上传
+-  uploadRecording,
+-  // 3 生成旋律：mode = 'demo' | 'recording'
+-  generate: (payload) => request('POST', PATH.generate, payload),
+-  // 4 查询任务
+-  getTask: (id) => request('GET', PATH.task(id)),
+-  // 5 任务列表
+-  listTasks: () => request('GET', PATH.tasks),
+-  // 6 试听下载
+-  downloadAudio,
+-  // 7 删除任务
+-  removeTask: (id) => request('DELETE', PATH.remove(id)),
+-  // 8 风格列表
+-  listStyles: () => request('GET', PATH.styles)
+-}
++  ensureLogin,
++  getSession: () => loadSession(),
++  health: () => rawRequest('GET', '/health'),
++  upload,
++  generate,
++  task,
++  detail,
++  works,
++  download,
++  remove
++}
+
+--- A交付/project.config.json
++++ 最终仓库/project.config.json
+@@ -1,5 +1,5 @@
+ {
+-  "description": "初雪音乐 · 微信小程序单人联调工程（开发者 A 前端部分）",
++  "description": "初雪音乐 · 微信小程序",
+   "packOptions": {
+     "ignore": [],
+     "include": []

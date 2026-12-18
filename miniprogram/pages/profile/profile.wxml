@@ -1,12 +1,82 @@
-<view class="screen">
-  <view class="title">个人中心</view>
-  <view class="panel">
-    <view class="heading">本地体验用户</view>
-    <view class="hint">演示服务中的所有客户端共用同一份作品列表。请使用测试录音。</view>
-    <button bindtap="openSettings">管理录音权限</button>
+<view class="page">
+
+  <view class="hero profile-hero">
+    <view class="profile-head">
+      <view class="profile-avatar">雪</view>
+      <view class="profile-copy">
+        <view class="hero-kicker">WECHAT USER</view>
+        <view class="hero-title">我的</view>
+        <view class="hero-sub">初雪音乐 · 微信小程序</view>
+      </view>
+    </view>
+    <view class="profile-badge">{{loginText}}</view>
   </view>
-  <view class="panel">
-    <view class="heading">录音和作品</view>
-    <view class="hint">提交后录音和作品保留在后台内存中，最长 24 小时。删除作品会移除对应任务和成品。原始录音到期或服务重启后清除。</view>
+
+  <view class="section-head">
+    <view class="section-index">01</view>
+    <view class="section-copy">
+      <view class="section-title">关于数据</view>
+      <view class="section-sub">作品和录音按当前微信账号隔离保存。</view>
+    </view>
   </view>
+
+  <view class="card info-card">
+    <view class="info-row">
+      <view class="info-mark">我</view>
+      <view class="info-copy">
+        <view class="info-title">当前账号</view>
+        <view class="info-sub">用户 ID：{{shortId}}</view>
+      </view>
+    </view>
+    <view class="info-row">
+      <view class="info-mark">隔</view>
+      <view class="info-copy">
+        <view class="info-title">作品按账号隔离</view>
+        <view class="info-sub">其他微信用户看不到你的录音和作品</view>
+      </view>
+    </view>
+    <view class="info-row">
+      <view class="info-mark">留</view>
+      <view class="info-copy">
+        <view class="info-title">保留 24 小时</view>
+        <view class="info-sub">录音和作品过期自动清理；服务重启后已成功作品仍保留</view>
+      </view>
+    </view>
+    <view class="info-row">
+      <view class="info-mark">导</view>
+      <view class="info-copy">
+        <view class="info-title">请及时导出</view>
+        <view class="info-sub">生成后可在创作页试听、导出 WAV 文件</view>
+      </view>
+    </view>
+    <view wx:if="{{loginError}}" class="info-row">
+      <view class="info-mark">!</view>
+      <view class="info-copy">
+        <view class="info-title">登录提示</view>
+        <view class="info-sub">{{loginError}}</view>
+      </view>
+    </view>
+  </view>
+
+  <view class="section-head">
+    <view class="section-index">02</view>
+    <view class="section-copy">
+      <view class="section-title">权限设置</view>
+      <view class="section-sub">录音与文件访问需要相应授权。</view>
+    </view>
+  </view>
+
+  <view class="card permission-card">
+    <view class="permission-line">
+      <view class="permission-icon">许</view>
+      <view class="permission-copy">
+        <view class="permission-title">录音与文件权限</view>
+        <view class="permission-sub">如果之前拒绝了授权，可以在这里重新开启。</view>
+      </view>
+    </view>
+    <button class="btn btn-primary permission-btn" bindtap="onOpenSetting">打开权限设置</button>
+  </view>
+
+  <view class="footer">初雪音乐 · first-snow-music</view>
+
 </view>

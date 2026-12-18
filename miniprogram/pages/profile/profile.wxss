@@ -1,0 +1,144 @@
+/* profile.wxss */
+
+.profile-hero {
+  min-height: 250rpx;
+  padding-top: 42rpx;
+}
+
+.profile-head {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+}
+
+.profile-avatar {
+  width: 128rpx;
+  height: 128rpx;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--brand-deep);
+  font-size: 58rpx;
+  font-weight: 700;
+  box-shadow: 0 12rpx 28rpx rgba(8, 90, 69, 0.18);
+}
+
+.profile-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.profile-badge {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  margin-top: 28rpx;
+  padding: 10rpx 22rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  font-size: 22rpx;
+}
+
+.info-card {
+  padding-top: 12rpx;
+  padding-bottom: 12rpx;
+}
+
+.info-row {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  padding: 26rpx 0;
+  border-bottom: 1rpx solid var(--line);
+}
+
+.info-row:last-child {
+  border-bottom: none;
+}
+
+.info-mark {
+  width: 68rpx;
+  height: 68rpx;
+  border-radius: 22rpx;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--brand-soft);
+  color: var(--brand-deep);
+  font-size: 24rpx;
+  font-weight: 700;
+}
+
+.info-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.info-title {
+  font-size: 27rpx;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.info-sub {
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: var(--ink-sub);
+  line-height: 1.5;
+}
+
+.permission-line {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+}
+
+.permission-icon {
+  width: 88rpx;
+  height: 88rpx;
+  border-radius: 28rpx;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(150deg, #e9f8f2, #d5f0e5);
+  color: var(--brand-deep);
+  font-size: 30rpx;
+  font-weight: 700;
+}
+
+.permission-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.permission-title {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.permission-sub {
+  margin-top: 8rpx;
+  font-size: 22rpx;
+  color: var(--ink-sub);
+  line-height: 1.5;
+}
+
+.permission-btn {
+  margin-top: 26rpx;
+}
+
+.footer {
+  margin-top: 46rpx;
+  text-align: center;
+  font-size: 22rpx;
+  color: #9aa7b0;
+}

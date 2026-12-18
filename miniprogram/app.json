@@ -1,18 +1,37 @@
 {
-  "pages": ["pages/create/create", "pages/works/works", "pages/profile/profile"],
+  "pages": [
+    "pages/create/create",
+    "pages/works/works",
+    "pages/profile/profile"
+  ],
   "window": {
-    "navigationBarTitleText": "初雪音乐",
-    "navigationBarBackgroundColor": "#f3f7fc",
+    "navigationBarBackgroundColor": "#eaf7f2",
     "navigationBarTextStyle": "black",
-    "backgroundColor": "#f3f7fc"
+    "navigationBarTitleText": "初雪音乐",
+    "backgroundColor": "#f3f7f7",
+    "backgroundTextStyle": "dark",
+    "enablePullDownRefresh": false
   },
   "tabBar": {
-    "color": "#58677e",
-    "selectedColor": "#2359bb",
+    "color": "#84929d",
+    "selectedColor": "#18a37a",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "white",
     "list": [
-      {"pagePath": "pages/create/create", "text": "创作"},
-      {"pagePath": "pages/works/works", "text": "我的作品"},
-      {"pagePath": "pages/profile/profile", "text": "个人中心"}
+      {
+        "pagePath": "pages/create/create",
+        "text": "创作"
+      },
+      {
+        "pagePath": "pages/works/works",
+        "text": "我的作品"
+      },
+      {
+        "pagePath": "pages/profile/profile",
+        "text": "我的"
+      }
     ]
-  }
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
 }
